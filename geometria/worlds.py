@@ -2,9 +2,9 @@
 
 import math
 import random
-import time
 
 from . import config
+from .camera import Camera
 from .entities import Enemy, Player
 
 
@@ -37,35 +37,34 @@ def add_decoration(app, cx, cy, radius, sides, rotation, color):
 
 def build(app, dungeon):
     app.clear_screen()
-    app.walls = []
-    app.enemies = []
-    app.portals = []
-    app.interactables = []
-    app.decorations = []
-    app.floaters = []
-    app.message = None
-    app.boss = None
-    app.boss_spawned = False
-    app.victory = False
-    app.last_time = time.time()
+    app.portal_cd = 0.5
     if dungeon:
         app.screen = "dungeon"
+        app.camera = Camera(config.DUNGEON_WIDTH, config.DUNGEON_HEIGHT)
         _build_dungeon(app)
     else:
         app.screen = "world"
+        app.camera = Camera(config.WORLD_WIDTH, config.WORLD_HEIGHT)
         _build_open_world(app)
+    app.camera.snap_to(app.player.x, app.player.y)
 
 
 def _build_open_world(app):
-    add_wall(app, 0, 0, 2000, 40)
-    add_wall(app, 0, 1360, 2000, 1400)
-    add_wall(app, 0, 0, 40, 1400)
-    add_wall(app, 1960, 0, 2000, 1400)
+    add_wall(app, 0, 0, config.WORLD_WIDTH, 40)
+    add_wall(app, 0, config.WORLD_HEIGHT - 40, config.WORLD_WIDTH, config.WORLD_HEIGHT)
+    add_wall(app, 0, 0, 40, config.WORLD_HEIGHT)
+    add_wall(
+        app,
+        config.WORLD_WIDTH - 40,
+        0,
+        config.WORLD_WIDTH,
+        config.WORLD_HEIGHT,
+    )
 
     rng = random.Random(42)
     for _ in range(14):
-        cx = rng.uniform(150, 1850)
-        cy = rng.uniform(150, 1250)
+        cx = rng.uniform(150, config.WORLD_WIDTH - 150)
+        cy = rng.uniform(150, config.WORLD_HEIGHT - 150)
         radius = rng.uniform(20, 60)
         sides = rng.choice((3, 4, 6))
         rotation = rng.uniform(0, 360)
@@ -95,15 +94,23 @@ def _build_open_world(app):
         }
     )
     app.portals.append(
-        {"x": 1850, "y": 700, "radius": 34, "target": "dungeon", "label": "DONJON"}
+        {
+            "x": config.WORLD_WIDTH - 150,
+            "y": 700,
+            "radius": 34,
+            "target": "dungeon",
+            "label": "DONJON",
+        }
     )
 
 
 def _build_dungeon(app):
-    add_wall(app, 0, 0, 1600, 40)
-    add_wall(app, 0, 960, 1600, 1000)
-    add_wall(app, 0, 0, 40, 1000)
-    add_wall(app, 1560, 0, 1600, 1000)
+    width = config.DUNGEON_WIDTH
+    height = config.DUNGEON_HEIGHT
+    add_wall(app, 0, 0, width, 40)
+    add_wall(app, 0, height - 40, width, height)
+    add_wall(app, 0, 0, 40, height)
+    add_wall(app, width - 40, 0, width, height)
     add_wall(app, 400, 200, 460, 520)
     add_wall(app, 880, 520, 1200, 580)
 

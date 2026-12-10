@@ -1,47 +1,84 @@
-"""Boucle de jeu tkinter : navigation entre écrans, mise à jour et rendu."""
+"""Boucle de jeu pygame : entrées, mise à jour, rendu."""
 
 import math
 import random
-import time
-import tkinter as tk
+
+import pygame
 
 from . import config, screens, worlds
+from .camera import Camera
 from .entities import Player
 from .game_state import GameState
 
-FONT = "Helvetica"
-
-ACTION_KEYS = {
-    "z": "up",
-    "w": "up",
-    "Up": "up",
-    "q": "left",
-    "a": "left",
-    "Left": "left",
-    "s": "down",
-    "Down": "down",
-    "d": "right",
-    "Right": "right",
+MOVE_KEYS = {
+    pygame.K_z: "up",
+    pygame.K_w: "up",
+    pygame.K_UP: "up",
+    pygame.K_q: "left",
+    pygame.K_a: "left",
+    pygame.K_LEFT: "left",
+    pygame.K_s: "down",
+    pygame.K_DOWN: "down",
+    pygame.K_d: "right",
+    pygame.K_RIGHT: "right",
 }
 
 
 class App:
-    def __init__(self, root):
-        self.root = root
-        root.title("GEOMETRIA — UNE VIE")
-        root.resizable(False, False)
-        self.canvas = tk.Canvas(
-            root,
-            width=config.WINDOW_WIDTH,
-            height=config.WINDOW_HEIGHT,
-            bg="#0b0b10",
-            highlightthickness=0,
+    def __init__(self):
+        pygame.init()
+        self.surface = pygame.display.set_mode(
+            (config.WINDOW_WIDTH, config.WINDOW_HEIGHT)
         )
-        self.canvas.pack()
+        pygame.display.set_caption("GEOMETRIA — UNE VIE")
+        self.clock = pygame.time.Clock()
+        self.font_hud = pygame.font.SysFont("helvetica", 15)
+        self.font_hint = pygame.font.SysFont("helvetica", 13)
+        self.font_float = pygame.font.SysFont("helvetica", 15)
+        self.font_label = pygame.font.SysFont("helvetica", 12)
+        self.font_message = pygame.font.SysFont("helvetica", 20, bold=True)
+        self.font_title = pygame.font.SysFont("helvetica", 46, bold=True)
+        self.font_subtitle = pygame.font.SysFont("helvetica", 18)
+        self.font_text = pygame.font.SysFont("helvetica", 16)
         self.state = GameState()
-        self.actions = set()
         self.screen = "menu"
-        self.widgets = []
+        self.buttons = []
+        self.walls = []
+        self.enemies = []
+        self.portals = []
+        self.interactables = []
+        self.decorations = []
+        self.floaters = []
+        self.message = None
+        self.message_until = 0.0
+        self.player = None
+        self.boss = None
+        self.boss_spawned = False
+        self.victory = False
+        self.portal_cd = 0.0
+        self.elapsed = 0.0
+        self.camera = Camera(config.WORLD_WIDTH, config.WORLD_HEIGHT)
+        self.running = True
+        screens.show_menu(self)
+
+    def run(self):
+        while self.running:
+            dt = min(self.clock.tick(config.FPS) / 1000.0, 0.05)
+            self.elapsed += dt
+            self.handle_events()
+            if self.screen in ("world", "dungeon"):
+                self.update_game(dt)
+                if self.screen in ("world", "dungeon"):
+                    self.draw_game()
+            elif self.screen == "menu":
+                screens.draw_menu(self)
+            elif self.screen == "death":
+                screens.draw_death(self)
+            pygame.display.flip()
+        pygame.quit()
+
+    def clear_screen(self):
+        self.buttons = []
         self.walls = []
         self.enemies = []
         self.portals = []
@@ -53,30 +90,10 @@ class App:
         self.boss = None
         self.boss_spawned = False
         self.victory = False
-        self.portal_cd = 0.0
-        self.last_time = time.time()
-        root.bind("<KeyPress>", self.on_key_press)
-        root.bind("<KeyRelease>", self.on_key_release)
-        self.canvas.bind("<Button-1>", self.on_click)
-        self.show_menu()
-        root.after(config.FRAME_DELAY_MS, self.run_frame)
-
-    def clear_screen(self):
-        self.canvas.delete("all")
-        for widget in self.widgets:
-            widget.destroy()
-        self.widgets = []
 
     def show_menu(self):
-        self.screen = "menu"
         self.clear_screen()
-        self.walls = []
-        self.enemies = []
-        self.portals = []
-        self.interactables = []
-        self.decorations = []
-        self.player = None
-        screens.build_menu(self)
+        screens.show_menu(self)
 
     def new_run(self):
         self.state.reset_run()
@@ -84,52 +101,43 @@ class App:
 
     def enter_world(self):
         worlds.build(self, dungeon=False)
-        self.portal_cd = 0.5
 
     def enter_dungeon(self):
         worlds.build(self, dungeon=True)
-        self.portal_cd = 0.5
 
     def on_player_death(self):
         self.state.save()
-        self.screen = "death"
         self.clear_screen()
-        self.walls = []
-        self.enemies = []
-        self.portals = []
-        self.interactables = []
-        self.decorations = []
-        self.player = None
-        screens.build_death(self)
+        screens.show_death(self)
 
-    def on_key_press(self, event):
-        action = ACTION_KEYS.get(event.keysym)
-        if action:
-            self.actions.add(action)
-            return
-        if self.screen not in ("world", "dungeon"):
-            return
-        if event.keysym == "space":
-            if self.player:
-                self.player.try_attack(self)
-        elif event.keysym == "e":
-            self.try_interact()
-
-    def on_key_release(self, event):
-        action = ACTION_KEYS.get(event.keysym)
-        if action:
-            self.actions.discard(action)
-
-    def on_click(self, event):
-        if self.screen in ("world", "dungeon") and self.player:
-            self.player.try_attack(self)
-
-    def action_active(self, action):
-        return action in self.actions
+    def handle_events(self):
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                self.running = False
+            elif event.type == pygame.KEYDOWN:
+                if self.screen not in ("world", "dungeon"):
+                    continue
+                if event.key == pygame.K_SPACE:
+                    if self.player:
+                        self.player.try_attack(self)
+                elif event.key == pygame.K_e:
+                    self.try_interact()
+                elif event.key == pygame.K_ESCAPE:
+                    self.show_menu()
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.screen in ("menu", "death"):
+                    for button in self.buttons:
+                        if button.rect.collidepoint(event.pos):
+                            button.command()
+                            break
+                elif self.player:
+                    self.player.try_attack(self)
 
     def try_interact(self):
         for item in self.interactables:
-            if math.hypot(item["x"] - self.player.x, item["y"] - self.player.y) <= 90:
+            if (
+                math.hypot(item["x"] - self.player.x, item["y"] - self.player.y) <= 90
+            ):
                 item["handler"]()
                 return
 
@@ -151,7 +159,8 @@ class App:
         self.floaters.append({"x": x, "y": y, "text": text, "color": color, "t": 0.0})
 
     def show_message(self, text):
-        self.message = (text, time.time() + 3.0)
+        self.message = text
+        self.message_until = self.elapsed + 3.0
 
     def npc_talk(self):
         state = self.state
@@ -183,18 +192,11 @@ class App:
                 "FORGE : Pas assez d'éclats (%d requis)." % config.UPGRADE_COST
             )
 
-    def run_frame(self):
-        now = time.time()
-        dt = min(now - self.last_time, 0.05)
-        self.last_time = now
-        if self.screen in ("world", "dungeon"):
-            self.update_game(dt)
-            if self.screen in ("world", "dungeon"):
-                self.draw_game()
-        self.root.after(config.FRAME_DELAY_MS, self.run_frame)
-
     def update_game(self, dt):
-        self.player.update(dt, self)
+        pressed = pygame.key.get_pressed()
+        actions = {action for key, action in MOVE_KEYS.items() if pressed[key]}
+        self.player.update(dt, actions, self)
+        self.camera.follow(self.player.x, self.player.y, dt)
         for enemy in list(self.enemies):
             if self.screen not in ("world", "dungeon"):
                 return
@@ -229,106 +231,70 @@ class App:
         self.floaters = [f for f in self.floaters if f["t"] < 0.8]
 
     def draw_game(self):
-        canvas = self.canvas
+        surface = self.surface
         dungeon = self.screen == "dungeon"
-        canvas.create_rectangle(
-            0,
-            0,
-            config.WINDOW_WIDTH,
-            config.WINDOW_HEIGHT,
-            fill=config.COLOR_BG_DUNGEON if dungeon else config.COLOR_BG_WORLD,
-            outline="",
-        )
+        surface.fill(config.COLOR_BG_DUNGEON if dungeon else config.COLOR_BG_WORLD)
         for decoration in self.decorations:
-            canvas.create_polygon(decoration["points"], fill=decoration["color"], outline="")
+            points = self._to_screen_poly(decoration["points"])
+            pygame.draw.polygon(surface, decoration["color"], points)
         for portal in self.portals:
+            x, y = self.camera.apply(portal["x"], portal["y"])
             radius = portal["radius"]
-            canvas.create_oval(
-                portal["x"] - radius,
-                portal["y"] - radius,
-                portal["x"] + radius,
-                portal["y"] + radius,
-                fill=config.COLOR_PORTAL,
-                outline="",
-            )
-            canvas.create_text(
-                portal["x"],
-                portal["y"] - radius - 14,
-                text=portal["label"],
-                fill="#d9c2ff",
-                font=(FONT, 14),
-            )
+            pygame.draw.circle(surface, config.COLOR_PORTAL, (int(x), int(y)), int(radius))
+            label = self.font_label.render(portal["label"], True, "#d9c2ff")
+            surface.blit(label, label.get_rect(center=(int(x), int(y - radius - 14))))
         for item in self.interactables:
-            canvas.create_polygon(item["points"], fill=item["color"], outline="")
-            canvas.create_text(
-                item["x"],
-                item["y"] - 44,
-                text=item["label"],
-                fill=config.COLOR_TEXT,
-                font=(FONT, 12),
-            )
-            if (
-                self.player
-                and math.hypot(item["x"] - self.player.x, item["y"] - self.player.y)
-                <= 90
-            ):
-                canvas.create_text(
-                    item["x"],
-                    item["y"] + 44,
-                    text=item["prompt"],
-                    fill=config.COLOR_GOLD,
-                    font=(FONT, 13),
-                )
+            points = self._to_screen_poly(item["points"])
+            pygame.draw.polygon(surface, item["color"], points)
+            x, y = self.camera.apply(item["x"], item["y"])
+            label = self.font_label.render(item["label"], True, config.COLOR_TEXT)
+            surface.blit(label, label.get_rect(center=(int(x), int(y - 44))))
+            if math.hypot(item["x"] - self.player.x, item["y"] - self.player.y) <= 90:
+                prompt = self.font_label.render(item["prompt"], True, config.COLOR_GOLD)
+                surface.blit(prompt, prompt.get_rect(center=(int(x), int(y + 44))))
         wall_color = config.COLOR_WALL_DUNGEON if dungeon else config.COLOR_WALL_WORLD
         for wall in self.walls:
-            canvas.create_rectangle(
-                wall.x1, wall.y1, wall.x2, wall.y2, fill=wall_color, outline=""
+            x, y = self.camera.apply(wall.x1, wall.y1)
+            pygame.draw.rect(
+                surface,
+                wall_color,
+                pygame.Rect(int(x), int(y), int(wall.x2 - wall.x1), int(wall.y2 - wall.y1)),
             )
         for enemy in self.enemies:
             self.draw_enemy(enemy)
         if self.player:
             self.draw_player()
         for floater in self.floaters:
-            canvas.create_text(
-                floater["x"],
-                floater["y"],
-                text=floater["text"],
-                fill=floater["color"],
-                font=(FONT, 15),
-            )
-        if self.message and time.time() < self.message[1]:
-            canvas.create_text(
-                config.WINDOW_WIDTH / 2,
-                80,
-                text=self.message[0],
-                fill="#ffffff",
-                font=(FONT, 20),
-                justify="center",
-                width=900,
+            x, y = self.camera.apply(floater["x"], floater["y"])
+            label = self.font_float.render(floater["text"], True, floater["color"])
+            surface.blit(label, label.get_rect(center=(int(x), int(y))))
+        if self.message and self.elapsed < self.message_until:
+            label = self.font_message.render(self.message, True, "#ffffff")
+            surface.blit(
+                label, label.get_rect(center=(config.WINDOW_WIDTH / 2, 80))
             )
         else:
             self.message = None
         self.draw_hud()
 
+    def _to_screen_poly(self, flat_points):
+        return [
+            self.camera.apply(x, y)
+            for x, y in zip(flat_points[::2], flat_points[1::2])
+        ]
+
     def draw_enemy(self, enemy):
-        canvas = self.canvas
         color = "#ffffff" if enemy.flash > 0 else enemy.color
-        if enemy.is_boss:
-            points = worlds.polygon_points(enemy.x, enemy.y, enemy.radius, 6)
-        else:
-            points = worlds.polygon_points(enemy.x, enemy.y, enemy.radius, 3, -90)
-        canvas.create_polygon(points, fill=color, outline="")
+        sides = 6 if enemy.is_boss else 3
+        rotation = 0 if enemy.is_boss else -90
+        flat = worlds.polygon_points(enemy.x, enemy.y, enemy.radius, sides, rotation)
+        pygame.draw.polygon(self.surface, color, self._to_screen_poly(flat))
         if enemy.label:
-            canvas.create_text(
-                enemy.x,
-                enemy.y - enemy.radius - 14,
-                text=enemy.label,
-                fill=config.COLOR_TEXT,
-                font=(FONT, 12),
-            )
+            x, y = self.camera.apply(enemy.x, enemy.y - enemy.radius - 14)
+            label = self.font_label.render(enemy.label, True, config.COLOR_TEXT)
+            self.surface.blit(label, label.get_rect(center=(int(x), int(y))))
 
     def draw_player(self):
-        canvas = self.canvas
         player = self.player
         visible = player.invuln <= 0 or int(player.invuln * 10) % 2 == 0
         if visible:
@@ -337,28 +303,33 @@ class App:
                 if self.state.is_murderer
                 else config.COLOR_PLAYER
             )
-            canvas.create_rectangle(
-                player.x - player.half,
-                player.y - player.half,
-                player.x + player.half,
-                player.y + player.half,
-                fill=color,
-                outline="",
+            x, y = self.camera.apply(player.x, player.y)
+            pygame.draw.rect(
+                self.surface,
+                color,
+                pygame.Rect(
+                    int(x - player.half),
+                    int(y - player.half),
+                    config.PLAYER_SIZE,
+                    config.PLAYER_SIZE,
+                ),
             )
         if player.attack_fx_timer > 0:
-            span = config.ATTACK_RANGE
-            facing_deg = math.degrees(math.atan2(-player.facing[1], player.facing[0]))
-            canvas.create_arc(
-                player.x - span,
-                player.y - span,
-                player.x + span,
-                player.y + span,
-                start=facing_deg - 40,
-                extent=80,
-                style=tk.PIESLICE,
-                fill="#ffffff",
-                outline="",
-            )
+            span = int(config.ATTACK_RANGE)
+            fx = pygame.Surface((span * 2, span * 2), pygame.SRCALPHA)
+            base = math.atan2(player.facing[1], player.facing[0])
+            points = [(span, span)]
+            for i in range(11):
+                angle = base + math.radians(-40 + 80 * i / 10)
+                points.append(
+                    (
+                        span + math.cos(angle) * config.ATTACK_RANGE * 0.8,
+                        span + math.sin(angle) * config.ATTACK_RANGE * 0.8,
+                    )
+                )
+            pygame.draw.polygon(fx, (255, 255, 255, 130), points)
+            x, y = self.camera.apply(player.x, player.y)
+            self.surface.blit(fx, (int(x - span), int(y - span)))
 
     def draw_hud(self):
         state = self.state
@@ -372,19 +343,14 @@ class App:
             parts.append("TITRE OBTENU")
         if state.is_murderer:
             parts.append("MEURTRIER")
-        self.canvas.create_text(
-            16,
-            14,
-            text="  |  ".join(parts),
-            anchor="nw",
-            fill="#ffffff",
-            font=(FONT, 15),
+        label = self.font_hud.render("  |  ".join(parts), True, "#ffffff")
+        self.surface.blit(label, (16, 14))
+        hint = self.font_hint.render(
+            "ZQSD / WASD / Flèches : se déplacer    |    "
+            "Espace / Clic : attaquer    |    E : interagir    |    Échap : menu",
+            True,
+            config.COLOR_HINT,
         )
-        self.canvas.create_text(
-            config.WINDOW_WIDTH / 2,
-            config.WINDOW_HEIGHT - 24,
-            text="ZQSD / WASD / Flèches : se déplacer    |    "
-            "Espace / Clic : attaquer    |    E : interagir",
-            fill=config.COLOR_HINT,
-            font=(FONT, 13),
+        self.surface.blit(
+            hint, hint.get_rect(center=(config.WINDOW_WIDTH / 2, config.WINDOW_HEIGHT - 24))
         )

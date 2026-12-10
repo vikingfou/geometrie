@@ -17,9 +17,9 @@ class Player:
         self.invuln = 0.0
         self.attack_fx_timer = 0.0
 
-    def update(self, dt, app):
-        dx = (1 if app.action_active("right") else 0) - (1 if app.action_active("left") else 0)
-        dy = (1 if app.action_active("down") else 0) - (1 if app.action_active("up") else 0)
+    def update(self, dt, actions, app):
+        dx = (1 if "right" in actions else 0) - (1 if "left" in actions else 0)
+        dy = (1 if "down" in actions else 0) - (1 if "up" in actions else 0)
         length = math.hypot(dx, dy)
         if length:
             dx /= length

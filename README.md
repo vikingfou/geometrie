@@ -1,16 +1,16 @@
 # GEOMETRIA — UNE VIE
 
-Prototype vertical slice en **Python / tkinter** du concept RPG / Open World / PvP / Donjons
+Prototype vertical slice en **Python / pygame** du concept RPG / Open World / PvP / Donjons
 à direction artistique géométrique (inspirée de Geometry Dash).
 
 > **Principe fondamental : UNE VIE. AUCUN DROIT À L'ERREUR.**
 
 ## Lancer le jeu
 
-Prérequis : **Python 3.8+** avec tkinter (inclus avec Python sur Windows et macOS ;
-sur Linux : `sudo apt install python3-tk`).
+Prérequis : **Python 3.8+** et **pygame 2.5+**.
 
 ```bash
+pip install -r requirements.txt
 python3 main.py
 ```
 
@@ -21,6 +21,14 @@ python3 main.py
 | Se déplacer | ZQSD / WASD / Flèches |
 | Attaquer | Espace ou Clic gauche |
 | Interagir (PNJ, Forge) | E |
+| Retour au menu | Échap |
+
+## Caméra
+
+La caméra suit le joueur en continu avec un lissage (interpolation) et reste bornée aux
+limites du monde : plus de déplacement « fenêtre fixe », l'exploration est fluide dans les
+grandes zones. Les constantes se règlent dans `geometria/config.py`
+(`CAMERA_SMOOTHING`, tailles du monde et du donjon).
 
 ## Contenu de la vertical slice
 
@@ -54,14 +62,27 @@ python3 main.py
 ```
 main.py                    Point d'entrée (python3 main.py)
 geometria/
-    config.py              Constantes : fenêtre, équilibrage, couleurs, sauvegarde
+    config.py              Constantes : fenêtre, mondes, caméra, équilibrage, couleurs
     game_state.py          État global, quête, forge, mort permanente, sauvegarde JSON
     physics.py             Collisions AABB et glissement le long des murs
     entities.py            Joueur (déplacement, attaque en arc, parade) et ennemis (IA, boss, meurtrier)
     worlds.py              Construction des niveaux : monde ouvert, donjon, portails, PNJ
-    app.py                 Boucle de jeu tkinter : entrées, mise à jour, rendu, HUD
+    camera.py              Caméra suiveuse : lissage et bornes du monde
+    app.py                 Boucle de jeu pygame : entrées, mise à jour, rendu, HUD
     screens.py             Écrans : menu principal et mort permanente
+tests/
+    test_logic.py          Tests headless (SDL dummy) : état, physique, caméra, portails, boss, mort
 ```
+
+## Lancer les tests
+
+```bash
+python3 -m unittest tests.test_logic -v
+```
+
+Les tests tournent sans écran (driver SDL `dummy`) et couvrent la caméra suiveuse,
+les changements de scène par portail, le meurtrier, le boss, la mort permanente
+et les collisions.
 
 ## Feuille de route (prochaines étapes)
 
