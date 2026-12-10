@@ -1,15 +1,18 @@
 # GEOMETRIA — UNE VIE
 
-Prototype vertical slice (Godot 4) du concept RPG / Open World / PvP / Donjons à direction
-artistique géométrique (inspirée de Geometry Dash).
+Prototype vertical slice en **Python / tkinter** du concept RPG / Open World / PvP / Donjons
+à direction artistique géométrique (inspirée de Geometry Dash).
 
 > **Principe fondamental : UNE VIE. AUCUN DROIT À L'ERREUR.**
 
-## Lancer le projet
+## Lancer le jeu
 
-1. Installer [Godot 4.2+](https://godotengine.org/download) (version standard, pas .NET).
-2. Ouvrir Godot → *Import* → sélectionner `project.godot`.
-3. Lancer avec **F5**.
+Prérequis : **Python 3.8+** avec tkinter (inclus avec Python sur Windows et macOS ;
+sur Linux : `sudo apt install python3-tk`).
+
+```bash
+python3 main.py
+```
 
 ## Contrôles
 
@@ -21,17 +24,18 @@ artistique géométrique (inspirée de Geometry Dash).
 
 ## Contenu de la vertical slice
 
-- **Personnage géométrique** (carré) : ATQ, DEF (chance de parade), éclats (monnaie),
+- **Personnage géométrique** (carré bleu) : ATQ, DEF (chance de parade), éclats (monnaie),
   vies supplémentaires.
 - **Monde ouvert** : zone sûre sans combat, PNJ (quête), Forge (améliorations), portail vers le donjon.
-- **Donjon** : ennemis IA, un **meurtrier** (rouge, identifiable), **boss** détenteur du titre,
-  portail pour fuir à tout moment.
+- **Donjon** : ennemis IA (triangles orange), un **meurtrier** (rouge, identifiable), **boss**
+  détenteur du titre (hexagone), **portail pour fuir** à tout moment.
 - **Système de meurtriers** : le meurtrier est visible en rouge ; l'éliminer octroie une vie
   supplémentaire (récupérer un point de vie).
 - **Boss final** : le vaincre confère le **titre** (base du système de succession du niveau 120).
 - **Mort permanente (simulée)** : un seul point de vie ; tout coup non paré est mortel sauf si
   une vie supplémentaire est disponible. La mort supprime la progression et affiche l'écran de
   « nouvelle vie — 10 € (simulé) ». Aucun paiement réel n'est implémenté.
+- **Sauvegarde automatique** dans `savegame.json` à la racine du projet.
 
 ## Correspondance concept → prototype
 
@@ -48,15 +52,15 @@ artistique géométrique (inspirée de Geometry Dash).
 ## Architecture
 
 ```
-project.godot            Configuration, autoloads (GameState, Hud), entrées
-scenes/                  Scènes (menu, monde ouvert, donjon, mort, joueur, ennemi, HUD)
-scripts/game_state.gd    État global, sauvegarde JSON (user://savegame.json), règles de vie
-scripts/player.gd        Déplacement, attaque en arc, parade, mort permanente
-scripts/enemy.gd         IA de poursuite, contact mortel, butin, signaux
-scripts/level_builder.gd Utilitaires de construction de niveaux (murs, portails, spawns)
-scripts/interactable.gd  Points d'interaction (PNJ, Forge)
-scripts/open_world.gd    Zone sûre : PNJ, forge, portail donjon
-scripts/dungeon.gd       Donjon : vagues, meurtrier, boss, victoire
+main.py                    Point d'entrée (python3 main.py)
+geometria/
+    config.py              Constantes : fenêtre, équilibrage, couleurs, sauvegarde
+    game_state.py          État global, quête, forge, mort permanente, sauvegarde JSON
+    physics.py             Collisions AABB et glissement le long des murs
+    entities.py            Joueur (déplacement, attaque en arc, parade) et ennemis (IA, boss, meurtrier)
+    worlds.py              Construction des niveaux : monde ouvert, donjon, portails, PNJ
+    app.py                 Boucle de jeu tkinter : entrées, mise à jour, rendu, HUD
+    screens.py             Écrans : menu principal et mort permanente
 ```
 
 ## Feuille de route (prochaines étapes)
